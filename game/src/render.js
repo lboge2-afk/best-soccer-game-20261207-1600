@@ -174,40 +174,79 @@ function drawHoardings(ctx) {
   }
 }
 
+/** Darken a #rrggbb colour by factor f (0..1) — kit shading. */
+function darken(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * f);
+  const g = Math.round(((n >> 8) & 255) * f);
+  const b = Math.round((n & 255) * f);
+  return `rgb(${r},${g},${b})`;
+}
+
 function drawPlayer(ctx, p, team, controlled, t) {
   const shirt = p.role === 'GK' ? team.keeperShirt : team.shirt;
+  const shirtDark = p.role === 'GK' ? darken(shirt, 0.62) : team.shirtDark;
+  const skin = '#e8b88a';
+  const hair = '#241a12';
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
   ctx.beginPath();
-  ctx.ellipse(p.x + 2, p.y + 9, 10, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x + 2, p.y + 19, 11, 4, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Controlled ring.
+  // Controlled ring — sized to the figure, centred on its mass.
   if (p === controlled) {
     ctx.strokeStyle = '#ffd23f';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 15 + Math.sin(t * 5) * 1.5, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y - 2, 22 + Math.sin(t * 5) * 1.5, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // Body (shirt) + head.
+  // Legs (socks, shirt colour) + boots.
   ctx.fillStyle = shirt;
+  ctx.fillRect(p.x - 5.5, p.y + 9, 3.6, 7);
+  ctx.fillRect(p.x + 1.9, p.y + 9, 3.6, 7);
+  ctx.fillStyle = '#1c1c22';
   ctx.beginPath();
-  ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+  ctx.ellipse(p.x - 3.7, p.y + 17, 3.4, 2.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x + 3.7, p.y + 17, 3.4, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Shorts.
   ctx.fillStyle = team.shorts;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y + 6, 6, 0, Math.PI * 2);
+  roundRect(ctx, p.x - 7.5, p.y + 2, 15, 8, 3);
   ctx.fill();
-  ctx.fillStyle = '#e8b88a';
-  ctx.beginPath();
-  ctx.arc(p.x + (p.faceX || 0) * 2, p.y - 4, 5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(p.x - 0.5, p.y + 2, 1, 8);
+  // Shirt — shaded: darker at the edges, lighter centre, so the kit reads.
+  const grad = ctx.createLinearGradient(p.x - 9, 0, p.x + 9, 0);
+  grad.addColorStop(0, shirtDark);
+  grad.addColorStop(0.35, shirt);
+  grad.addColorStop(0.65, shirt);
+  grad.addColorStop(1, shirtDark);
+  ctx.fillStyle = grad;
+  roundRect(ctx, p.x - 9, p.y - 13, 18, 16, 5);
   ctx.fill();
-  // Number.
+  // Sleeves + arms.
+  ctx.fillStyle = shirtDark;
+  ctx.fillRect(p.x - 12, p.y - 12, 4, 8);
+  ctx.fillRect(p.x + 8, p.y - 12, 4, 8);
+  ctx.fillStyle = skin;
+  ctx.fillRect(p.x - 12, p.y - 4, 3, 7);
+  ctx.fillRect(p.x + 9, p.y - 4, 3, 7);
+  // Head + hair.
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(p.x + (p.faceX || 0) * 1.5, p.y - 18, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = hair;
+  ctx.beginPath();
+  ctx.arc(p.x + (p.faceX || 0) * 1.5, p.y - 18, 5.5, Math.PI, 0);
+  ctx.fill();
+  // Number on the shirt.
   ctx.fillStyle = p.role === 'GK' ? '#1c1c22' : '#ffffff';
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(p.num), p.x, p.y + 1);
+  ctx.fillText(String(p.num), p.x, p.y - 5);
 }
 
 function drawBall(ctx, ball) {
@@ -347,12 +386,12 @@ function drawNamePill(ctx, world) {
     ctx.font = 'bold 9px system-ui, sans-serif';
     ctx.fillText('SHOT POWER', p.x, by - 8);
   }
-  // Stamina bar under the controlled player.
+  // Stamina bar under the controlled player — below the boots.
   const sw = 34;
   ctx.fillStyle = 'rgba(12,16,12,0.7)';
-  ctx.fillRect(p.x - sw / 2, p.y + 18, sw, 4);
+  ctx.fillRect(p.x - sw / 2, p.y + 24, sw, 4);
   ctx.fillStyle = p.stamina < 25 ? '#e84f4f' : '#7bc043';
-  ctx.fillRect(p.x - sw / 2, p.y + 18, sw * (p.stamina / 100), 4);
+  ctx.fillRect(p.x - sw / 2, p.y + 24, sw * (p.stamina / 100), 4);
 }
 
 function drawConfetti(ctx, world) {
