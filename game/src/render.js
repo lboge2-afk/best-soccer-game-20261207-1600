@@ -34,17 +34,18 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function drawPitch(ctx) {
-  // Striped mowing bands, floodlit warm green.
+  // Striped mowing bands, floodlit warm green — strong light/dark contrast
+  // so the stripes read at thumbnail size.
   const bands = 8;
   const bw = PITCH.w / bands;
   for (let i = 0; i < bands; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#2f8f46' : '#2a7f3e';
+    ctx.fillStyle = i % 2 === 0 ? '#3aa655' : '#247a36';
     ctx.fillRect(PITCH.x + i * bw, PITCH.y, bw + 1, PITCH.h);
   }
   // Soft floodlight glow at centre.
   const glow = ctx.createRadialGradient(512, 320, 60, 512, 320, 560);
   glow.addColorStop(0, 'rgba(255,244,200,0.10)');
-  glow.addColorStop(1, 'rgba(0,0,0,0.18)');
+  glow.addColorStop(1, 'rgba(0,0,0,0.10)');
   ctx.fillStyle = glow;
   ctx.fillRect(PITCH.x, PITCH.y, PITCH.w, PITCH.h);
 
@@ -105,22 +106,35 @@ function drawGoal(ctx, side) {
   const x0 = side === 0 ? PITCH.x - GOAL.depth : PITCH.x + PITCH.w;
   const y0 = GOAL.mouthTop;
   const h = GOAL.mouthBottom - GOAL.mouthTop;
-  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fillRect(x0, y0, GOAL.depth, h);
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  // Dense crosshatch mesh so the net reads at thumbnail size.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0, y0, GOAL.depth, h);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
   ctx.lineWidth = 1;
-  for (let i = 0; i <= 4; i++) {
+  for (let gx = x0; gx <= x0 + GOAL.depth + 0.5; gx += 5.2) {
     ctx.beginPath();
-    ctx.moveTo(x0 + (GOAL.depth / 4) * i, y0);
-    ctx.lineTo(x0 + (GOAL.depth / 4) * i, y0 + h);
+    ctx.moveTo(gx, y0);
+    ctx.lineTo(gx, y0 + h);
     ctx.stroke();
   }
-  for (let i = 0; i <= 6; i++) {
+  for (let gy = y0; gy <= y0 + h + 0.5; gy += 7) {
     ctx.beginPath();
-    ctx.moveTo(x0, y0 + (h / 6) * i);
-    ctx.lineTo(x0 + GOAL.depth, y0 + (h / 6) * i);
+    ctx.moveTo(x0, gy);
+    ctx.lineTo(x0 + GOAL.depth, gy);
     ctx.stroke();
   }
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  for (let d = -h; d <= GOAL.depth; d += 13) {
+    ctx.beginPath();
+    ctx.moveTo(x0 + d, y0);
+    ctx.lineTo(x0 + d + h, y0 + h);
+    ctx.stroke();
+  }
+  ctx.restore();
   // Posts.
   ctx.fillStyle = '#ffffff';
   for (const py of [GOAL.mouthTop, GOAL.mouthBottom]) {
@@ -197,12 +211,12 @@ function drawPlayer(ctx, p, team, controlled, t) {
 }
 
 function drawBall(ctx, ball) {
-  // Trail.
+  // Trail — brighter and wider so the ball reads at speed.
   for (let i = 0; i < ball.trail.length; i++) {
     const tp = ball.trail[i];
-    ctx.fillStyle = `rgba(255,255,255,${0.05 + (i / ball.trail.length) * 0.12})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.10 + (i / ball.trail.length) * 0.22})`;
     ctx.beginPath();
-    ctx.arc(tp.x, tp.y, 4 + (i / ball.trail.length) * 3, 0, Math.PI * 2);
+    ctx.arc(tp.x, tp.y, 4.5 + (i / ball.trail.length) * 3.5, 0, Math.PI * 2);
     ctx.fill();
   }
   // Shadow on the ground shrinks as the ball rises.
@@ -211,24 +225,43 @@ function drawBall(ctx, ball) {
   ctx.beginPath();
   ctx.ellipse(ball.x, ball.y + 5, 8 * shScale, 3.5 * shScale, 0, 0, Math.PI * 2);
   ctx.fill();
-  // Ball itself, lifted by z.
+  // Ball itself, lifted by z — a patterned ball: black pentagon patches on
+  // white, clipped to the ball, so it reads at speed and at thumbnail size.
   const by = ball.y - ball.z;
-  const r = 7 + ball.z * 0.012;
+  const r = 8 + ball.z * 0.012;
+  const pent = (cx, cy, pr, rot) => {
+    ctx.beginPath();
+    for (let k = 0; k < 5; k++) {
+      const a = rot + (k / 5) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(a) * pr;
+      const py = cy + Math.sin(a) * pr;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(ball.x, by, r, 0, Math.PI * 2);
   ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(ball.x, by, r, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#1c1c22';
+  pent(ball.x, by, r * 0.42, 0.3);
+  ctx.fill();
+  pent(ball.x - r * 0.62, by - r * 0.55, r * 0.22, 0.9);
+  ctx.fill();
+  pent(ball.x + r * 0.62, by + r * 0.5, r * 0.22, 2.1);
+  ctx.fill();
+  pent(ball.x + r * 0.5, by - r * 0.62, r * 0.18, 1.4);
+  ctx.fill();
+  ctx.restore();
   ctx.strokeStyle = '#1c1c22';
   ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(ball.x, by, r, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.fillStyle = '#1c1c22';
-  ctx.beginPath();
-  ctx.arc(ball.x, by, r * 0.32, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(ball.x - r * 0.55, by - r * 0.4, r * 0.2, 0, Math.PI * 2);
-  ctx.arc(ball.x + r * 0.55, by + r * 0.35, r * 0.2, 0, Math.PI * 2);
-  ctx.fill();
 }
 
 function drawScoreboard(ctx, world) {
@@ -266,9 +299,18 @@ function drawScoreboard(ctx, world) {
   ctx.font = '11px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('MONSOON CUP', 12, 14);
+  // Sound / pause in their own pill, fully inside the frame — the bare
+  // right-aligned lines were clipped at the edge and lost in the crowd.
+  ctx.fillStyle = 'rgba(12,16,12,0.88)';
+  roundRect(ctx, CANVAS.width - 130, 4, 120, 36, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.textAlign = 'right';
-  ctx.fillText(world.muted ? 'Sound Off (M)' : 'Sound On (M)', CANVAS.width - 12, 14);
-  ctx.fillText(world.paused ? 'Paused (P)' : 'Pause (P)', CANVAS.width - 12, 30);
+  ctx.fillText(world.muted ? 'Sound Off (M)' : 'Sound On (M)', CANVAS.width - 18, 15);
+  ctx.fillText(world.paused ? 'Paused (P)' : 'Pause (P)', CANVAS.width - 18, 31);
   ctx.textAlign = 'center';
 }
 
