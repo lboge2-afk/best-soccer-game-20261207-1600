@@ -130,6 +130,32 @@ export function stageShot(name, world) {
   world.ball.x = shooter.x + 16;
   world.ball.y = shooter.y;
   world.shotCharge = 0.55;
+  // Spread the whole pitch for the cover: a visible defensive block (keeper
+  // shifted to the ball side, two defenders closing) and midfielders in
+  // shape, so the left half does not read empty.
+  const spread = [
+    // [team, index, x, y, faceX]
+    ['home', 0, 64, 320, 1], // GK on his line
+    ['home', 1, 280, 170, 1], // DF
+    ['home', 2, 280, 470, 1], // DF
+    ['home', 3, 500, 210, 1], // MF
+    ['home', 4, 500, 440, 1], // MF
+    ['away', 0, 936, 308, -1], // GK repositioned toward the ball side
+    ['away', 1, 858, 235, -1], // DF closing on the shooter
+    ['away', 2, 858, 372, -1], // DF closing on the shooter
+    ['away', 3, 660, 170, -1], // MF
+    ['away', 4, 640, 450, -1], // MF
+    ['away', 5, 390, 300, -1], // FW tracking back, fills the left half
+  ];
+  for (const [team, i, x, y, fx] of spread) {
+    const p = world.players[team][i];
+    p.x = x; p.y = y; p.faceX = fx; p.faceY = 0;
+  }
+  // Short motion trail behind the ball, as if from the dribble into the shot.
+  world.ball.trail = [
+    { x: 752, y: 307 }, { x: 762, y: 305 }, { x: 772, y: 303 },
+    { x: 782, y: 301 }, { x: 790, y: 300 },
+  ];
   world.caption = 'K. Anggara shapes to shoot...';
   return { screen: SCREEN_PLAY };
 }
