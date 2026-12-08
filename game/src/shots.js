@@ -4,7 +4,7 @@
 // to values the match can reach; positions, possession and the ball all come from play.
 import { PITCH, GOAL, STEP, HALF_SECONDS } from './config.js';
 import { PHASE, stepWorld, resetMatch, giveBall } from './world.js';
-import { stepAI } from './ai.js';
+import { stepAI, laneClearance } from './ai.js';
 import { nearestTo } from './players.js';
 import { SCREEN_PLAY, SCREEN_OVER, SCREEN_TITLE } from './render.js';
 
@@ -24,7 +24,8 @@ export function createAutopilot() {
       const hasBall = ball.owner === ctrl;
       if (releaseQueued) { out.shootRelease = true; releaseQueued = false; chargeT = 0; }
       if (hasBall) {
-        // Dribble at the far goal; shoot in range, pass when a defender closes in.
+        // Dribble at the far goal; shoot only when close, pass to the most
+        // open mate when a defender closes in.
         const gx = PITCH.x + PITCH.w;
         const gy = 320;
         const gdx = gx - ctrl.x;
@@ -39,7 +40,22 @@ export function createAutopilot() {
           chargeT += dt;
           if (chargeT > 0.55) releaseQueued = true;
         } else if (nearD < 32) {
-          out.pass = true;
+          // Pressed: pass to the most open mate (same lane check the away
+          // carrier uses). Only pass when a lane is actually open — forcing
+          // a pass into a blocked lane is what kept home's accuracy down.
+          const mates = world.players.home.filter((q) => q !== ctrl && q.role !== 'GK');
+          const foes = world.players.away;
+          let pick = null;
+          let pickScore = -Infinity;
+          for (const m of mates) {
+            const dist = Math.hypot(m.x - ctrl.x, m.y - ctrl.y);
+            if (dist > 220) continue;
+            if (laneClearance(ctrl, m, foes) < 35) continue;
+            const open = Math.min(...foes.map((f) => Math.hypot(m.x - f.x, m.y - f.y)));
+            const score = open - dist * 0.3;
+            if (score > pickScore) { pickScore = score; pick = m; }
+          }
+          if (pick) { ctrl.passTo = pick; out.pass = true; }
         }
       } else if (ball.owner && ball.owner.team === 'home') {
         // Support: drift toward the ball to receive.
