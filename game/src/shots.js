@@ -128,7 +128,10 @@ export function stageShot(name, world) {
   // cover: mid-pitch action, second half, 2–1 — a pass in flight, a defender
   // closing in, the keeper set, the receiver shaping to shoot.
   resetMatch(world);
-  driveAuto(world, 26);
+  // Play a real 66 minutes first: the stat strip, momentum bar and player
+  // card all read the stats that match actually produced — possession,
+  // pass accuracy and stamina are counted, never staged.
+  driveAuto(world, 66);
   world.score = { home: 2, away: 1 };
   world.half = 2;
   world.clock = 66;
@@ -155,6 +158,11 @@ export function stageShot(name, world) {
     { x: 504, y: 305 }, { x: 514, y: 303 }, { x: 522, y: 301 },
     { x: 530, y: 300 }, { x: 538, y: 299 }, { x: 544, y: 298 },
   ];
+  // Trajectory preview: dashed line from the passer's foot to the receiver,
+  // ending in a target circle — the move the cover is about.
+  world.passLine = { x0: 470, y0: 310, x1: 640, y1: 285, t: 1.4 };
+  // The move banner names the move in progress.
+  world.moveBanner = { text: 'THROUGH BALL', t: 2.5 };
   // Mid-pitch spread: keeper set in goal, a defender closing on the ball,
   // midfielders in shape, the left half filled.
   const spread = [
