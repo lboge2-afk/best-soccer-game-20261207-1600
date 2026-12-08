@@ -1,6 +1,6 @@
 // All drawing — pitch, players, ball, crowd, scoreboard, banners. Canvas 2D only.
 import { CANVAS, PITCH, GOAL, TEAMS, HOARDINGS, mulberry32 } from './config.js';
-import { clockText, halfText, PHASE } from './world.js';
+import { clockText, halfText, PHASE, possessionPct, passAccuracy, pressLevel, momentumHome } from './world.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -453,6 +453,35 @@ function drawMinimap(ctx, world) {
   ctx.fillText('MAP', mx + 4, my + 7);
 }
 
+/** Dashed trajectory preview of the pass in flight, ending in a target circle. */
+function drawPassLine(ctx, world) {
+  const pl = world.passLine;
+  if (!pl) return;
+  ctx.save();
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 8]);
+  ctx.beginPath();
+  ctx.moveTo(pl.x0, pl.y0);
+  ctx.lineTo(pl.x1, pl.y1);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Target circle at the lead point + a small arrowhead.
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(pl.x1, pl.y1, 11, 0, Math.PI * 2);
+  ctx.stroke();
+  const ang = Math.atan2(pl.y1 - pl.y0, pl.x1 - pl.x0);
+  ctx.fillStyle = '#ffd23f';
+  ctx.beginPath();
+  ctx.moveTo(pl.x1 + Math.cos(ang) * 8, pl.y1 + Math.sin(ang) * 8);
+  ctx.lineTo(pl.x1 + Math.cos(ang + 2.5) * 10, pl.y1 + Math.sin(ang + 2.5) * 10);
+  ctx.lineTo(pl.x1 + Math.cos(ang - 2.5) * 10, pl.y1 + Math.sin(ang - 2.5) * 10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawScoreboard(ctx, world) {
   const cx = CANVAS.width / 2;
   ctx.textAlign = 'center';
@@ -500,6 +529,130 @@ function drawScoreboard(ctx, world) {
   ctx.textAlign = 'right';
   ctx.fillText(world.muted ? 'Sound Off (M)' : 'Sound On (M)', CANVAS.width - 18, 15);
   ctx.fillText(world.paused ? 'Paused (P)' : 'Pause (P)', CANVAS.width - 18, 31);
+  ctx.textAlign = 'center';
+}
+
+/** HUD stat strip: stamina, possession, pass accuracy, press — real values. */
+function drawStatStrip(ctx, world) {
+  const p = world.controlled;
+  const stamina = p ? Math.round(p.stamina) : 100;
+  const possH = possessionPct(world, 'home');
+  const team = p ? p.team : 'home';
+  const acc = passAccuracy(world, team);
+  const accText = acc === null ? 'PASS ACC —' : `PASS ACC ${acc}%`;
+  const text = `STAMINA ${stamina}%   ·   POSSESSION ${possH}–${100 - possH}   ·   ${accText}   ·   PRESS ${pressLevel(world)}`;
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 28;
+  const x = CANVAS.width / 2 - w / 2;
+  const y = 54;
+  ctx.fillStyle = 'rgba(12,16,12,0.88)';
+  roundRect(ctx, x, y, w, 20, 6);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#f2f5f0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, CANVAS.width / 2, y + 11);
+}
+
+/** Momentum bar under the scoreboard: split teal/amber by recent attacking play. */
+function drawMomentumBar(ctx, world) {
+  const share = momentumHome(world); // home share 0..100
+  const cx = CANVAS.width / 2;
+  const w = 380;
+  const x = cx - w / 2;
+  const y = 78;
+  const h = 8;
+  ctx.fillStyle = 'rgba(12,16,12,0.88)';
+  roundRect(ctx, x - 4, y - 3, w + 8, h + 6, 5);
+  ctx.fill();
+  ctx.save();
+  roundRect(ctx, x, y, w, h, 4);
+  ctx.clip();
+  ctx.fillStyle = TEAMS.away.shirt;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = TEAMS.home.shirt;
+  ctx.fillRect(x, y, (w * share) / 100, h);
+  ctx.restore();
+  // White divider at the split point.
+  const splitX = x + (w * share) / 100;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(splitX, y - 2);
+  ctx.lineTo(splitX, y + h + 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = 'bold 8px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MOMENTUM', x - 8, y + h / 2);
+  ctx.textAlign = 'center';
+}
+
+/** Big move banner (e.g. THROUGH BALL) while a named move is in progress. */
+function drawMoveBanner(ctx, world) {
+  const mb = world.moveBanner;
+  if (!mb) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, mb.t);
+  ctx.font = 'bold 24px system-ui, sans-serif';
+  const w = ctx.measureText(mb.text).width + 44;
+  const x = CANVAS.width / 2 - w / 2;
+  const y = 96;
+  ctx.fillStyle = 'rgba(12,16,12,0.88)';
+  roundRect(ctx, x, y, w, 32, 8);
+  ctx.fill();
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ffd23f';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(mb.text, CANVAS.width / 2, y + 17);
+  ctx.restore();
+}
+
+/** Player card, bottom-left: controlled player's name, number, stamina bar. */
+function drawPlayerCard(ctx, world) {
+  const p = world.controlled;
+  if (!p || world.phase === PHASE.FULLTIME || world.phase === PHASE.HALFTIME) return;
+  const team = TEAMS[p.team];
+  const x = 36, y = 536, w = 210, h = 56;
+  ctx.fillStyle = 'rgba(12,16,12,0.9)';
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.fill();
+  ctx.strokeStyle = team.shirt;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Number block.
+  ctx.fillStyle = team.shirt;
+  roundRect(ctx, x + 8, y + 8, 34, 40, 5);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(p.num), x + 25, y + 29);
+  // Name + role.
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(p.name, x + 50, y + 17);
+  ctx.fillStyle = 'rgba(255,255,255,0.7)';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillText(`${p.role}  ·  ${team.name}`, x + 50, y + 33);
+  // Stamina bar + value.
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(x + 50, y + 42, 110, 6);
+  ctx.fillStyle = p.stamina < 25 ? '#e84f4f' : '#7bc043';
+  ctx.fillRect(x + 50, y + 42, 110 * (p.stamina / 100), 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)';
+  ctx.font = 'bold 8px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`STAMINA ${Math.round(p.stamina)}%`, x + 166, y + 45);
   ctx.textAlign = 'center';
 }
 
@@ -669,10 +822,15 @@ export function drawWorld(ctx, world, crowd, t) {
   drawGoal(ctx, 1);
   for (const p of world.players.away) drawPlayer(ctx, p, TEAMS.away, world.controlled, t);
   for (const p of world.players.home) drawPlayer(ctx, p, TEAMS.home, world.controlled, t);
+  drawPassLine(ctx, world);
   drawBall(ctx, world.ball);
   drawConfetti(ctx, world);
   drawNamePill(ctx, world);
   drawScoreboard(ctx, world);
+  drawStatStrip(ctx, world);
+  drawMomentumBar(ctx, world);
+  drawMoveBanner(ctx, world);
+  drawPlayerCard(ctx, world);
   drawCaption(ctx, world);
   drawMinimap(ctx, world);
   drawBanner(ctx, world);
