@@ -816,6 +816,16 @@ export function drawWorld(ctx, world, crowd, t) {
   ctx.fillStyle = '#14261a';
   ctx.fillRect(0, 0, CANVAS.width, CANVAS.height);
   drawCrowd(ctx, crowd, world.crowdHeat, t);
+  // Cover camera: when world.camera is set (cover shot only), zoom into the
+  // action so the figures read big. World-space draws go through the camera;
+  // the HUD overlays below stay in screen space, readable and unmoved.
+  const cam = world.camera;
+  if (cam) {
+    ctx.save();
+    ctx.translate(CANVAS.width / 2, CANVAS.height / 2);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-cam.cx, -cam.cy);
+  }
   drawHoardings(ctx);
   drawPitch(ctx);
   drawGoal(ctx, 0);
@@ -826,6 +836,7 @@ export function drawWorld(ctx, world, crowd, t) {
   drawBall(ctx, world.ball);
   drawConfetti(ctx, world);
   drawNamePill(ctx, world);
+  if (cam) ctx.restore();
   drawScoreboard(ctx, world);
   drawStatStrip(ctx, world);
   drawMomentumBar(ctx, world);
