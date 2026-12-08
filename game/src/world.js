@@ -68,7 +68,7 @@ export function resetKickoff(world, teamKey) {
       p.targetX = spots[i].x; p.targetY = spots[i].y;
       p.slotX = spots[i].x; p.slotY = spots[i].y;
       p.faceX = TEAMS[key].attackDir; p.faceY = 0;
-      p.hasBall = false; p.tackleCd = 0; p.sprinting = false; p.wantTackle = false;
+      p.hasBall = false; p.tackleCd = 0; p.sprinting = false; p.wantTackle = false; p.dive = 0; p.stride = 0;
       p.wantPass = false; p.wantShoot = null; p.aiCd = 0;
       p.speed = BASE_SPEED[p.role] || 150;
     });
@@ -230,7 +230,7 @@ function stepPlay(world, input, dt) {
       const dy = p.targetY - p.y;
       const d = Math.hypot(dx, dy);
       if (d > 6) movePlayer(p, dx / d, dy / d, dt, !!p.sprinting);
-      else { p.stamina = Math.min(100, p.stamina + 10 * dt); }
+      else { p.stamina = Math.min(100, p.stamina + 10 * dt); p.vx = 0; p.vy = 0; }
       if (p.wantTackle) { tryTackle(world, p); p.wantTackle = false; }
     }
   }
@@ -284,7 +284,7 @@ function stepPlay(world, input, dt) {
     ball.y = o.y + (o.faceY || 0) * 16;
     ball.z = 0; ball.vx = 0; ball.vy = 0; ball.vz = 0;
     ball.trail.push({ x: ball.x, y: ball.y });
-    if (ball.trail.length > 7) ball.trail.shift();
+    if (ball.trail.length > 12) ball.trail.shift();
   } else {
     if (ball.noPickupT > 0) ball.noPickupT -= dt;
     stepBall(ball, dt);
