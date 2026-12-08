@@ -17,6 +17,7 @@ function keeperSpot(p, ball) {
 /** Keeper dive: sprint to where a fast ball will cross the line. Returns true while diving. */
 function keeperDive(world, gk) {
   const ball = world.ball;
+  gk.dive = 0; // reset every frame; set below only while actually diving
   if (ball.owner || ball.z >= 14) return false;
   const towardGoal = gk.team === 'home' ? ball.vx < -300 : ball.vx > 300;
   if (!towardGoal) return false;
@@ -30,6 +31,7 @@ function keeperDive(world, gk) {
   gk.targetX = goalX + (gk.team === 'home' ? 14 : -14);
   gk.targetY = clamp(crossY, GOAL.mouthTop + 6, GOAL.mouthBottom - 6);
   gk.sprinting = true;
+  gk.dive = crossY >= gk.y ? 1 : -1; // dive direction along the goal mouth
   return true;
 }
 
