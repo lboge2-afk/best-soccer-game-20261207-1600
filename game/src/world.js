@@ -81,7 +81,7 @@ export function resetKickoff(world, teamKey) {
       p.slotX = spots[i].x; p.slotY = spots[i].y;
       p.faceX = TEAMS[key].attackDir; p.faceY = 0;
       p.hasBall = false; p.tackleCd = 0; p.sprinting = false; p.wantTackle = false; p.dive = 0; p.stride = 0;
-      p.wantPass = false; p.wantShoot = null; p.aiCd = 0;
+      p.wantPass = false; p.wantShoot = null; p.aiCd = 0; p.passTo = null;
       p.speed = BASE_SPEED[p.role] || 150;
     });
   }
@@ -104,6 +104,7 @@ export function resetKickoff(world, teamKey) {
 export function giveBall(world, player) {
   if (world.ball.owner) world.ball.owner.hasBall = false;
   world.ball.owner = player;
+  world.ball.ownerSince = world.clock;
   player.hasBall = true;
   world.ball.vx = 0; world.ball.vy = 0; world.ball.vz = 0; world.ball.z = 0;
   world.ball.noPickup = null; world.ball.noPickupT = 0;
@@ -215,7 +216,10 @@ function startRestart(world, kind, team, x, y) {
 function doPass(world, carrier) {
   const mates = world.players[carrier.team].filter((p) => p !== carrier);
   const foes = world.players[carrier.team === 'home' ? 'away' : 'home'];
-  const target = bestPassTarget(carrier, mates, foes);
+  // The AI may name the receiver (away carrier passing to an open mate);
+  // otherwise pick the best target by the usual forward/open/distance score.
+  const target = carrier.passTo && mates.includes(carrier.passTo) ? carrier.passTo : bestPassTarget(carrier, mates, foes);
+  carrier.passTo = null;
   const leadX = target ? target.x + (target.x - carrier.x) * 0.15 : carrier.x + TEAMS[carrier.team].attackDir * 220;
   const leadY = target ? target.y + (target.y - carrier.y) * 0.15 : carrier.y;
   passBall(world.ball, carrier.x, carrier.y, leadX, leadY, staminaFactor(carrier));
@@ -255,11 +259,21 @@ function doShoot(world, shooter, power) {
 
 function tryTackle(world, tackler) {
   if (tackler.tackleCd > 0) return false;
+  // Protection after a tackle: the player who just won the ball gets a
+  // moment to play it before he can be tackled back, otherwise the ball
+  // ping-pongs between the tackler and the tackled player and possession
+  // never actually changes hands.
+  if (world.ball.noTackleT > 0) return false;
   const carrier = world.ball.owner;
   if (!carrier || carrier.team === tackler.team || world.ball.z >= 14) return false;
   if (Math.hypot(tackler.x - carrier.x, tackler.y - carrier.y) > TACKLE_RADIUS) return false;
   tackler.tackleCd = 0.8;
   giveBall(world, tackler);
+  world.ball.noTackleT = 0.6;
+  // Control follows the ball: if a home teammate wins it, he becomes the
+  // controlled player so the autopilot (or the human) can play it out.
+  // The keeper keeps his line — he never becomes the controlled player.
+  if (tackler.team === 'home' && tackler.role !== 'GK') world.controlled = tackler;
   world.ball.vx = (world.rng() - 0.5) * 60;
   world.ball.vy = (world.rng() - 0.5) * 60;
   world.events.push({ type: 'tackle' });
@@ -372,6 +386,7 @@ function stepPlay(world, input, dt) {
   }
 
   // Ball: dribble with its owner, or roll free.
+  if (ball.noTackleT > 0) ball.noTackleT -= dt;
   if (ball.owner) {
     const o = ball.owner;
     ball.x = o.x + (o.faceX || 0) * 16;
@@ -383,13 +398,19 @@ function stepPlay(world, input, dt) {
     if (ball.noPickupT > 0) ball.noPickupT -= dt;
     stepBall(ball, dt);
     // Pickup: anyone close, low ball, slow enough — or the keeper, who can catch a shot.
+    // Nearest player wins, regardless of team — the loop used to check home
+    // first, so contested balls always went home.
     const all = [...world.players.home, ...world.players.away];
+    all.sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y));
     for (const p of all) {
       if (ball.noPickup === p && ball.noPickupT > 0) continue;
       if (ball.z >= 14) continue;
       if (ballSpeed(ball) >= PICKUP_SPEED && p.role !== 'GK') continue;
       if (Math.hypot(p.x - ball.x, p.y - ball.y) > CONTROL_RADIUS) continue;
       giveBall(world, p);
+      // Control follows the ball on a home pickup too, so the new owner can
+      // play it out instead of standing on it until he is tackled.
+      if (p.team === 'home' && p.role !== 'GK') world.controlled = p;
       // Resolve the pending pass: a teammate receiving it completes it.
       if (world.stats.pendingPass) {
         if (p.team === world.stats.pendingPass.team) world.stats.passCmp[p.team] += 1;
