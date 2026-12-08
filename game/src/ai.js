@@ -7,6 +7,26 @@ function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
 }
 
+/** How open the passing lane a->b is: the smallest perpendicular distance of
+ *  any foe who stands AHEAD of the carrier on the pass line. A foe behind the
+ *  carrier (the presser the carrier is shielding from) cannot intercept, so
+ *  he must not block the lane — measuring foes against the raw segment made
+ *  every lane read as blocked the moment a presser stood next to the carrier. */
+export function laneClearance(a, b, foes) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  let best = Infinity;
+  for (const f of foes) {
+    const fx = f.x - a.x, fy = f.y - a.y;
+    const along = fx * ux + fy * uy;
+    if (along < 0 || along > len) continue;
+    const perp = Math.abs(fx * uy - fy * ux);
+    best = Math.min(best, perp);
+  }
+  return best;
+}
+
 /** Where a keeper stands: on his line, shaded toward the ball. */
 function keeperSpot(p, ball) {
   const ownLine = p.team === 'home' ? PITCH.x + 16 : PITCH.x + PITCH.w - 16;
@@ -116,21 +136,50 @@ export function stepAI(world, dt) {
       continue;
     }
     if (awayHasBall && ball.owner === p) {
-      // The carrier: dribble at the home goal, pass when pressed, shoot in range.
+      // The carrier: dribble at the home goal when free; when pressed, shield
+      // the ball — dribble AWAY from the presser and pass the moment a lane
+      // opens to the most open nearby mate. Never force a forward pass through
+      // the presser: that is how 28 of 30 away passes were lost to Gunawan.
       const gx = PITCH.x;
       const distGoal = Math.hypot(p.x - gx, p.y - 320);
       const presser = nearestTo(world.players.home, p.x, p.y);
       const pressD = presser ? Math.hypot(presser.x - p.x, presser.y - p.y) : 999;
-      p.targetX = gx + 30;
-      p.targetY = 320 + (p.y < 320 ? 40 : -40);
-      p.sprinting = pressD > 60;
-      if (p.aiCd <= 0) {
-        if (distGoal < 270 && Math.abs(p.y - 320) < 150) {
+      if (pressD < 70 && presser) {
+        const dx = p.x - presser.x, dy = p.y - presser.y;
+        const len = Math.hypot(dx, dy) || 1;
+        p.targetX = clamp(p.x + (dx / len) * 140, PITCH.x + 40, PITCH.x + PITCH.w - 40);
+        p.targetY = clamp(p.y + (dy / len) * 140, PITCH.y + 40, PITCH.y + PITCH.h - 40);
+        // Walk, don't sprint, while shielding: at sprint speed the carrier
+        // can never be caught (presser and carrier run the same pace), so
+        // the chase never resolves and home never sees the ball.
+        p.sprinting = false;
+        if (p.aiCd <= 0) {
+          const mates = world.players.away.filter((q) => q !== p && q.role !== 'GK');
+          const foes = world.players.home;
+          let pick = null;
+          let pickScore = -Infinity;
+          for (const m of mates) {
+            const dist = Math.hypot(m.x - p.x, m.y - p.y);
+            if (dist > 220) continue;
+            if (laneClearance(p, m, foes) < 35) continue;
+            const open = Math.min(...foes.map((f) => Math.hypot(m.x - f.x, m.y - f.y)));
+            const score = open - dist * 0.3;
+            if (score > pickScore) { pickScore = score; pick = m; }
+          }
+          if (pick) {
+            p.passTo = pick;
+            p.wantPass = true;
+            p.aiCd = 0.9;
+          }
+        }
+      } else {
+        p.passTo = null;
+        p.targetX = gx + 30;
+        p.targetY = 320 + (p.y < 320 ? 40 : -40);
+        p.sprinting = pressD > 60;
+        if (p.aiCd <= 0 && distGoal < 270 && Math.abs(p.y - 320) < 150) {
           p.wantShoot = Math.max(0.5, Math.min(0.95, 1 - distGoal / 500));
           p.aiCd = 1.2;
-        } else if (pressD < 34) {
-          p.wantPass = true;
-          p.aiCd = 0.9;
         }
       }
       continue;
