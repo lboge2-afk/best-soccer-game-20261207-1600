@@ -13,7 +13,7 @@ export function createPlayer(teamKey, num, name, role, x, y) {
     team: teamKey, num, name, role, x, y,
     vx: 0, vy: 0, radius: 11,
     stamina: 100, speed: BASE_SPEED[role] || 150,
-    hasBall: false, tackleCd: 0, dive: 0, targetX: x, targetY: y,
+    hasBall: false, tackleCd: 0, dive: 0, stride: 0, targetX: x, targetY: y,
     slotX: x, slotY: y, // formation anchor — targets are computed from the slot, never from the last target
     wantTackle: false, wantPass: false, wantShoot: null, aiCd: 0, sprinting: false,
   };
@@ -32,6 +32,11 @@ export function movePlayer(p, dx, dy, dt, sprinting) {
   const speed = p.speed * staminaFactor(p) * (sprint ? SPRINT_MULT : 1);
   p.x += dx * speed * dt;
   p.y += dy * speed * dt;
+  // Record velocity and advance the stride phase, so the renderer can
+  // animate the run; standing still clears both.
+  p.vx = len > 0 ? dx * speed : 0;
+  p.vy = len > 0 ? dy * speed : 0;
+  if (len > 0) p.stride = (p.stride || 0) + (speed * dt / 14) * Math.PI;
   if (sprint) p.stamina = Math.max(0, p.stamina - SPRINT_DRAIN * dt);
   else p.stamina = Math.min(100, p.stamina + REST_REGEN * dt);
   p.x = Math.max(PITCH.x + p.radius, Math.min(PITCH.x + PITCH.w - p.radius, p.x));
