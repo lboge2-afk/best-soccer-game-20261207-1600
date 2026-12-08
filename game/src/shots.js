@@ -137,46 +137,51 @@ export function stageShot(name, world) {
   world.clock = 66;
   world.phase = PHASE.PLAY;
   world.phaseT = 0;
+  // Cover camera: close-up on the attacking third (zoom 1.8, centred between
+  // the ball and the away goal), so the figures read big instead of the same
+  // flat full-pitch view. The goal, both teams and the HUD stay in frame.
+  world.camera = { cx: 780, cy: 320, zoom: 1.8 };
   for (const key of ['home', 'away']) for (const p of world.players[key]) p.hasBall = false;
   const receiver = world.players.home[5];
   world.controlled = receiver;
-  // Pass in flight: R. Gunawan threads it to K. Anggara. The ball is loose
-  // between them with a long trail back to the passer's foot.
+  // Pass in flight: R. Gunawan threads it to K. Anggara, now in the
+  // attacking third. The ball is loose between them with a long trail back
+  // to the passer's foot.
   const passer = world.players.home[3];
-  passer.x = 470; passer.y = 310; passer.faceX = 1; passer.faceY = 0;
+  passer.x = 640; passer.y = 310; passer.faceX = 1; passer.faceY = 0;
   passer.vx = 120; passer.vy = 10; passer.stride = 1.1;
-  receiver.x = 640; receiver.y = 285; receiver.faceX = 1; receiver.faceY = 0;
+  receiver.x = 800; receiver.y = 285; receiver.faceX = 1; receiver.faceY = 0;
   receiver.vx = 130; receiver.vy = -15; receiver.stride = 2.4;
   world.ball.owner = null;
-  world.ball.x = 548; world.ball.y = 297; world.ball.z = 0;
+  world.ball.x = 720; world.ball.y = 297; world.ball.z = 0;
   world.ball.vx = 0; world.ball.vy = 0; world.ball.vz = 0;
   world.ball.lastTouch = passer;
   world.shotCharge = 0.55;
   // Long motion trail along the pass, so the ball reads at speed.
   world.ball.trail = [
-    { x: 474, y: 309 }, { x: 484, y: 308 }, { x: 494, y: 307 },
-    { x: 504, y: 305 }, { x: 514, y: 303 }, { x: 522, y: 301 },
-    { x: 530, y: 300 }, { x: 538, y: 299 }, { x: 544, y: 298 },
+    { x: 646, y: 309 }, { x: 654, y: 308 }, { x: 662, y: 307 },
+    { x: 670, y: 306 }, { x: 678, y: 304 }, { x: 686, y: 303 },
+    { x: 694, y: 302 }, { x: 702, y: 301 }, { x: 710, y: 300 },
   ];
   // Trajectory preview: dashed line from the passer's foot to the receiver,
   // ending in a target circle — the move the cover is about.
-  world.passLine = { x0: 470, y0: 310, x1: 640, y1: 285, t: 1.4 };
+  world.passLine = { x0: 640, y0: 310, x1: 800, y1: 285, t: 1.4 };
   // The move banner names the move in progress.
   world.moveBanner = { text: 'THROUGH BALL', t: 2.5 };
-  // Mid-pitch spread: keeper set in goal, a defender closing on the ball,
-  // midfielders in shape, the left half filled.
+  // Attacking-third spread: keeper set in goal, a defender closing on the
+  // ball, midfielders in shape — all inside the camera's frame.
   const spread = [
     // [team, index, x, y, faceX, stride]
-    ['home', 0, 64, 320, 1, 0], // GK on his line
-    ['home', 1, 300, 180, 1, 0.8], // DF
-    ['home', 2, 300, 460, 1, 2.0], // DF
-    ['home', 4, 500, 210, 1, 1.6], // MF
+    ['home', 0, 64, 320, 1, 0], // GK on his line (far goal, out of frame)
+    ['home', 1, 560, 180, 1, 0.8], // DF
+    ['home', 2, 560, 460, 1, 2.0], // DF
+    ['home', 4, 600, 210, 1, 1.6], // MF
     ['away', 0, 936, 320, -1, 0], // GK set on his line
-    ['away', 1, 585, 330, -1, 2.2], // DF closing on the ball
-    ['away', 2, 700, 380, -1, 0.6], // DF
-    ['away', 3, 620, 160, -1, 1.3], // MF
-    ['away', 4, 560, 460, -1, 2.7], // MF
-    ['away', 5, 380, 300, -1, 1.9], // FW tracking back, fills the left half
+    ['away', 1, 745, 335, -1, 2.2], // DF closing on the ball
+    ['away', 2, 830, 390, -1, 0.6], // DF
+    ['away', 3, 880, 210, -1, 1.3], // MF on the right wing, clear of the banner
+    ['away', 4, 700, 460, -1, 2.7], // MF
+    ['away', 5, 600, 300, -1, 1.9], // FW tracking back, fills the left half
   ];
   for (const [team, i, x, y, fx, st] of spread) {
     const p = world.players[team][i];
