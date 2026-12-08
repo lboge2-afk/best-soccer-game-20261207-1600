@@ -35,9 +35,9 @@ export function stepBall(b, dt) {
     b.vy *= decay;
     if (ballSpeed(b) < REST_SPEED) { b.vx = 0; b.vy = 0; }
   }
-  // Short trail so the ball reads at speed.
+  // Longer trail so the ball reads at speed.
   b.trail.push({ x: b.x, y: b.y });
-  if (b.trail.length > 7) b.trail.shift();
+  if (b.trail.length > 12) b.trail.shift();
 }
 
 /** A shot toward (tx, ty): speed and height grow with power 0..1. */
