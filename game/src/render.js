@@ -9,17 +9,17 @@ export const SCREEN_OVER = 'over';
 /** Precomputed crowd dots for the four stands (seeded, so every load looks the same). */
 export function createCrowd(seed) {
   const rng = mulberry32(seed);
-  const colors = ['#e8e4d8', '#d8d8d8', '#c94f4f', '#4f7ec9', '#e8a13a', '#7bc043', '#8a6fb8', '#e8b88a', '#3a3a44', '#f2f5f0'];
+  const colors = ['#e8e4d8', '#d8d8d8', '#c94f4f', '#4f7ec9', '#e8a13a', '#7bc043', '#8a6fb8', '#e8b88a', '#3a3a44', '#f2f5f0', '#ffd23f', '#ff5d8f', '#3fb8af', '#e06c9f'];
   const dots = [];
   const strip = (x0, x1, y0, y1, n) => {
     for (let i = 0; i < n; i++) {
-      dots.push({ x: x0 + rng() * (x1 - x0), y: y0 + rng() * (y1 - y0), c: colors[Math.floor(rng() * colors.length)], r: 2 + rng() * 1.6, ph: rng() * Math.PI * 2 });
+      dots.push({ x: x0 + rng() * (x1 - x0), y: y0 + rng() * (y1 - y0), c: colors[Math.floor(rng() * colors.length)], r: 1.8 + rng() * 2.2, ph: rng() * Math.PI * 2 });
     }
   };
-  strip(8, 1016, 4, 26, 340); // top stand
-  strip(8, 1016, 614, 636, 340); // bottom stand
-  strip(4, 28, 60, 580, 130); // left stand
-  strip(996, 1020, 60, 580, 130); // right stand
+  strip(8, 1016, 4, 26, 460); // top stand
+  strip(8, 1016, 614, 636, 460); // bottom stand
+  strip(4, 28, 60, 580, 180); // left stand
+  strip(996, 1020, 60, 580, 180); // right stand
   return dots;
 }
 
@@ -42,11 +42,17 @@ function drawPitch(ctx) {
     ctx.fillStyle = i % 2 === 0 ? '#3aa655' : '#247a36';
     ctx.fillRect(PITCH.x + i * bw, PITCH.y, bw + 1, PITCH.h);
   }
-  // Soft floodlight glow at centre.
+  // Floodlight glow: a warm lift at centre plus a soft wash over the whole
+  // pitch, so it feels lit and alive rather than flat.
   const glow = ctx.createRadialGradient(512, 320, 60, 512, 320, 560);
-  glow.addColorStop(0, 'rgba(255,244,200,0.10)');
-  glow.addColorStop(1, 'rgba(0,0,0,0.10)');
+  glow.addColorStop(0, 'rgba(255,244,200,0.16)');
+  glow.addColorStop(1, 'rgba(0,0,0,0.04)');
   ctx.fillStyle = glow;
+  ctx.fillRect(PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  const wash = ctx.createRadialGradient(512, 320, 100, 512, 320, 720);
+  wash.addColorStop(0, 'rgba(255,240,180,0.05)');
+  wash.addColorStop(1, 'rgba(255,240,180,0)');
+  ctx.fillStyle = wash;
   ctx.fillRect(PITCH.x, PITCH.y, PITCH.w, PITCH.h);
 
   // Markings.
@@ -183,12 +189,79 @@ function darken(hex, f) {
   return `rgb(${r},${g},${b})`;
 }
 
+/** A keeper mid-dive: body stretched along the goal mouth, head and arms
+ *  reaching toward the ball, boots trailing — never drawn upright. */
+function drawDivingKeeper(ctx, p, team, shirt, shirtDark, skin, hair) {
+  const dir = p.dive >= 0 ? 1 : -1; // dive direction along the goal mouth (screen y)
+  // Shadow under the stretched body.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(p.x + 2, p.y + 10, 18, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Tilted along the dive, so the pose reads as a dive, not a stand.
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(dir * 0.35);
+  // Arms reaching toward the ball.
+  ctx.strokeStyle = skin;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-5, dir * 6);
+  ctx.lineTo(-3, dir * 28);
+  ctx.moveTo(5, dir * 6);
+  ctx.lineTo(3, dir * 28);
+  ctx.stroke();
+  // Body, stretched along the dive.
+  const grad = ctx.createLinearGradient(0, -18, 0, 18);
+  grad.addColorStop(0, shirtDark);
+  grad.addColorStop(0.5, shirt);
+  grad.addColorStop(1, shirtDark);
+  ctx.fillStyle = grad;
+  roundRect(ctx, -8, -16, 16, 32, 7);
+  ctx.fill();
+  // Shorts + boots trailing behind.
+  ctx.fillStyle = team.shorts;
+  roundRect(ctx, -7, -dir * 16 - (dir > 0 ? 9 : 0), 14, 9, 3);
+  ctx.fill();
+  ctx.fillStyle = '#1c1c22';
+  ctx.beginPath();
+  ctx.ellipse(-3, -dir * 28, 3.2, 2.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(3, -dir * 28, 3.2, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Head at the leading end + hair.
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(0, dir * 20, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = hair;
+  ctx.beginPath();
+  ctx.arc(0, dir * 20, 5.5, Math.PI, 0);
+  ctx.fill();
+  // Number on the chest.
+  ctx.fillStyle = '#1c1c22';
+  ctx.font = 'bold 10px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(p.num), 0, 0);
+  ctx.restore();
+}
+
 function drawPlayer(ctx, p, team, controlled, t) {
   const shirt = p.role === 'GK' ? team.keeperShirt : team.shirt;
   const shirtDark = p.role === 'GK' ? darken(shirt, 0.62) : team.shirtDark;
   const skin = '#e8b88a';
   const hair = '#241a12';
-  // Shadow.
+  // A diving keeper is drawn horizontal, extended toward the ball — never upright.
+  if (p.role === 'GK' && p.dive) {
+    drawDivingKeeper(ctx, p, team, shirt, shirtDark, skin, hair);
+    return;
+  }
+  // Shadow — a soft outer halo plus a darker core, so the figure lifts off the grass.
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
+  ctx.beginPath();
+  ctx.ellipse(p.x + 2, p.y + 20, 15, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = 'rgba(0,0,0,0.30)';
   ctx.beginPath();
   ctx.ellipse(p.x + 2, p.y + 19, 11, 4, 0, 0, Math.PI * 2);
@@ -201,15 +274,37 @@ function drawPlayer(ctx, p, team, controlled, t) {
     ctx.arc(p.x, p.y - 2, 22 + Math.sin(t * 5) * 1.5, 0, Math.PI * 2);
     ctx.stroke();
   }
-  // Legs (socks, shirt colour) + boots.
-  ctx.fillStyle = shirt;
-  ctx.fillRect(p.x - 5.5, p.y + 9, 3.6, 7);
-  ctx.fillRect(p.x + 1.9, p.y + 9, 3.6, 7);
-  ctx.fillStyle = '#1c1c22';
-  ctx.beginPath();
-  ctx.ellipse(p.x - 3.7, p.y + 17, 3.4, 2.2, 0, 0, Math.PI * 2);
-  ctx.ellipse(p.x + 3.7, p.y + 17, 3.4, 2.2, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // Legs stride when the player runs: the two legs swing in opposite phase
+  // along the run direction, with a small body bob. A staged mid-stride
+  // pose (stride set, velocity set) freezes the same way.
+  const pSpeed = Math.hypot(p.vx || 0, p.vy || 0);
+  const running = pSpeed > 10;
+  const swing = running ? Math.sin(p.stride || 0) : 0;
+  const dX = running ? (p.vx || 0) / pSpeed : 0;
+  const dY = running ? (p.vy || 0) / pSpeed : 1;
+  const bob = running ? Math.abs(Math.sin(p.stride || 0)) * 1.2 : 0;
+  const drawLeg = (side) => {
+    const hx = p.x - 3.7 * side;
+    const hy = p.y + 9;
+    const fx = hx + dX * swing * side * 8;
+    const fy = hy + 9 + dY * swing * side * 8;
+    ctx.strokeStyle = shirt;
+    ctx.lineWidth = 3.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.lineTo(fx, fy);
+    ctx.stroke();
+    ctx.fillStyle = '#1c1c22';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy + 1.5, 3.4, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  drawLeg(1);
+  drawLeg(-1);
+  // Upper body rides the bob and leans into the run.
+  ctx.save();
+  ctx.translate(dX * 2, -bob);
   // Shorts.
   ctx.fillStyle = team.shorts;
   roundRect(ctx, p.x - 7.5, p.y + 2, 15, 8, 3);
@@ -247,15 +342,25 @@ function drawPlayer(ctx, p, team, controlled, t) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(p.num), p.x, p.y - 5);
+  ctx.restore();
 }
 
 function drawBall(ctx, ball) {
-  // Trail — brighter and wider so the ball reads at speed.
+  // Trail — a bright streak plus fat fading dots, so the ball reads at speed.
+  if (ball.trail.length > 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ball.trail[0].x, ball.trail[0].y);
+    for (let i = 1; i < ball.trail.length; i++) ctx.lineTo(ball.trail[i].x, ball.trail[i].y);
+    ctx.stroke();
+  }
   for (let i = 0; i < ball.trail.length; i++) {
     const tp = ball.trail[i];
-    ctx.fillStyle = `rgba(255,255,255,${0.10 + (i / ball.trail.length) * 0.22})`;
+    ctx.fillStyle = `rgba(255,255,255,${0.18 + (i / ball.trail.length) * 0.37})`;
     ctx.beginPath();
-    ctx.arc(tp.x, tp.y, 4.5 + (i / ball.trail.length) * 3.5, 0, Math.PI * 2);
+    ctx.arc(tp.x, tp.y, 5 + (i / ball.trail.length) * 5, 0, Math.PI * 2);
     ctx.fill();
   }
   // Shadow on the ground shrinks as the ball rises.
@@ -301,6 +406,51 @@ function drawBall(ctx, ball) {
   ctx.beginPath();
   ctx.arc(ball.x, by, r, 0, Math.PI * 2);
   ctx.stroke();
+}
+
+/** Pitch minimap, bottom-right: every player + the ball at a glance. */
+function drawMinimap(ctx, world) {
+  const mx = 868, my = 546, mw = 148, mh = 82;
+  const sx = mw / PITCH.w, sy = mh / PITCH.h;
+  const X = (x) => mx + (x - PITCH.x) * sx;
+  const Y = (y) => my + (y - PITCH.y) * sy;
+  ctx.fillStyle = 'rgba(12,16,12,0.88)';
+  roundRect(ctx, mx - 6, my - 6, mw + 12, mh + 12, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#247a36';
+  ctx.fillRect(mx, my, mw, mh);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.strokeRect(mx, my, mw, mh);
+  ctx.beginPath();
+  ctx.moveTo(mx + mw / 2, my);
+  ctx.lineTo(mx + mw / 2, my + mh);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(mx + mw / 2, my + mh / 2, 9, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const [team, list] of [['home', world.players.home], ['away', world.players.away]]) {
+    for (const p of list) {
+      ctx.fillStyle = TEAMS[team].shirt;
+      ctx.beginPath();
+      ctx.arc(X(p.x), Y(p.y), p.role === 'GK' ? 3 : 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(X(world.ball.x), Y(world.ball.y), 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#1c1c22';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.font = 'bold 8px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('MAP', mx + 4, my + 7);
 }
 
 function drawScoreboard(ctx, world) {
@@ -524,5 +674,6 @@ export function drawWorld(ctx, world, crowd, t) {
   drawNamePill(ctx, world);
   drawScoreboard(ctx, world);
   drawCaption(ctx, world);
+  drawMinimap(ctx, world);
   drawBanner(ctx, world);
 }
