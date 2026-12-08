@@ -70,6 +70,14 @@ export function stepAI(world, dt) {
       }
       continue;
     }
+    // Meet a pass: if this player is the intended receiver of a loose ball,
+    // run to where the pass is going (its lead point), not back toward the
+    // passer — running at the ball runs into the presser who forced the pass.
+    if (!ball.owner && world.passTarget === p && world.passLine) {
+      p.targetX = world.passLine.x1; p.targetY = world.passLine.y1;
+      p.sprinting = true;
+      continue;
+    }
     const s = supportTarget(world, p);
     p.targetX = s.x; p.targetY = s.y;
     p.sprinting = false;
@@ -97,6 +105,14 @@ export function stepAI(world, dt) {
         const s = keeperSpot(p, ball);
         p.targetX = s.x; p.targetY = s.y; p.sprinting = false;
       }
+      continue;
+    }
+    // Meet a pass: the intended receiver runs to where the pass is going
+    // (its lead point), not back toward the passer — running at the ball
+    // runs into the presser who forced the pass.
+    if (!ball.owner && world.passTarget === p && world.passLine) {
+      p.targetX = world.passLine.x1; p.targetY = world.passLine.y1;
+      p.sprinting = true;
       continue;
     }
     if (awayHasBall && ball.owner === p) {
