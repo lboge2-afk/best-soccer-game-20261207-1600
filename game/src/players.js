@@ -15,7 +15,7 @@ export function createPlayer(teamKey, num, name, role, x, y) {
     stamina: 100, speed: BASE_SPEED[role] || 150,
     hasBall: false, tackleCd: 0, dive: 0, stride: 0, targetX: x, targetY: y,
     slotX: x, slotY: y, // formation anchor — targets are computed from the slot, never from the last target
-    wantTackle: false, wantPass: false, wantShoot: null, aiCd: 0, sprinting: false,
+    wantTackle: false, wantPass: false, wantShoot: null, aiCd: 0, sprinting: false, passTo: null,
   };
 }
 
