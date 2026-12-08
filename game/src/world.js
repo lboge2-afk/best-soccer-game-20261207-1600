@@ -48,6 +48,18 @@ export function createWorld(seed) {
     paused: false,
     muted: false,
     events: [],
+    // Match stats surfaced on the HUD — all counted from real play, never faked.
+    stats: {
+      passAtt: { home: 0, away: 0 },
+      passCmp: { home: 0, away: 0 },
+      possession: { home: 0, away: 0 }, // seconds the ball was owned
+      tackles: { home: 0, away: 0 },
+      shots: { home: 0, away: 0 },
+      pendingPass: null, // { team, target, t } until the ball is won or goes out
+      recent: [], // attacking actions { type, team, clock } for the momentum bar
+    },
+    moveBanner: null, // { text, t } — big move label, fades after a few seconds
+    passLine: null, // { x0, y0, x1, y1, t } — trajectory preview of the last pass
   };
   for (const key of ['home', 'away']) {
     for (const s of formationSpots(key)) {
@@ -113,6 +125,55 @@ export function scoreText(world) {
   return `${world.score.home} – ${world.score.away}`;
 }
 
+/** Possession share (0..100) for `team` from owned-ball seconds; 50/50 before any. */
+export function possessionPct(world, team) {
+  const h = world.stats.possession.home;
+  const a = world.stats.possession.away;
+  const tot = h + a;
+  if (tot <= 0) return 50;
+  return team === 'home' ? Math.round((h / tot) * 100) : Math.round((a / tot) * 100);
+}
+
+/** Pass accuracy (0..100) for `team`; null before any attempt. */
+export function passAccuracy(world, team) {
+  const att = world.stats.passAtt[team];
+  if (att <= 0) return null;
+  return Math.round((world.stats.passCmp[team] / att) * 100);
+}
+
+/** Press level: defenders within 150px of the ball carrier (0..6). When the
+ *  ball is loose, defenders within 150px of the ball itself press it. */
+export function pressLevel(world) {
+  const carrier = world.ball.owner;
+  const cx = carrier ? carrier.x : world.ball.x;
+  const cy = carrier ? carrier.y : world.ball.y;
+  const team = carrier ? carrier.team : (world.ball.lastTouch ? world.ball.lastTouch.team : 'home');
+  const foes = world.players[team === 'home' ? 'away' : 'home'];
+  let n = 0;
+  for (const p of foes) if (Math.hypot(p.x - cx, p.y - cy) < 150) n += 1;
+  return n;
+}
+
+/** Momentum share (0..100) for home: weighted attacking actions in the last
+ *  60 match-minutes (goal 3, shot 2, tackle 1); falls back to possession. */
+export function momentumHome(world) {
+  const now = world.clock;
+  const w = { goal: 3, shot: 2, tackle: 1 };
+  let h = 0, a = 0;
+  for (const e of world.stats.recent) {
+    if (now - e.clock > 60) continue;
+    if (e.team === 'home') h += w[e.type] || 0; else a += w[e.type] || 0;
+  }
+  const tot = h + a;
+  if (tot > 0) return Math.round((h / tot) * 100);
+  return possessionPct(world, 'home');
+}
+
+function logRecent(world, type, team) {
+  world.stats.recent.push({ type, team, clock: world.clock });
+  if (world.stats.recent.length > 40) world.stats.recent.shift();
+}
+
 function spawnConfetti(world, x) {
   const colors = ['#ffd23f', '#0e7c7b', '#e8a13a', '#ff5d8f', '#f2f5f0'];
   for (let i = 0; i < 80; i++) {
@@ -139,6 +200,7 @@ function doGoal(world, scoringTeam, scorer) {
   spawnConfetti(world, gx);
   world.caption = `GOAL! ${scorer ? scorer.name : 'Unknown'} scores!`;
   world.events.push({ type: 'goal', team: scoringTeam });
+  logRecent(world, 'goal', scoringTeam);
   if (world.ball.owner) world.ball.owner.hasBall = false;
   world.ball.owner = null;
 }
@@ -146,6 +208,7 @@ function doGoal(world, scoringTeam, scorer) {
 function startRestart(world, kind, team, x, y) {
   const taker = nearestTo(world.players[team], x, y);
   world.restart = { kind, team, x, y, t: RESTART_SECONDS, taker };
+  world.stats.pendingPass = null; // a dead ball ends the pass, completed or not
   world.caption = kind === 'throwin' ? `Throw-in — ${TEAMS[team].name}` : kind === 'corner' ? `Corner — ${TEAMS[team].name}` : `Goal kick — ${TEAMS[team].name}`;
 }
 
@@ -161,6 +224,18 @@ function doPass(world, carrier) {
   world.ball.noPickupT = 0.3;
   world.passTarget = target;
   world.events.push({ type: 'kick' });
+  // HUD stats: count the attempt, remember who should receive it, and show
+  // the trajectory preview from the passer's foot to the lead point.
+  world.stats.passAtt[carrier.team] += 1;
+  world.stats.pendingPass = target ? { team: carrier.team, target, t: 2.5 } : null;
+  world.passLine = { x0: carrier.x, y0: carrier.y, x1: leadX, y1: leadY, t: 1.4 };
+  // A through ball: forward progress that splits at least one defender.
+  if (target) {
+    const dir = TEAMS[carrier.team].attackDir;
+    const forward = (target.x - carrier.x) * dir;
+    const splits = foes.some((f) => (f.x - carrier.x) * dir > 0 && (f.x - carrier.x) * dir < forward && Math.abs(f.y - carrier.y) < 90);
+    if (forward > 120 && splits) world.moveBanner = { text: 'THROUGH BALL', t: 2.5 };
+  }
 }
 
 function doShoot(world, shooter, power) {
@@ -174,6 +249,8 @@ function doShoot(world, shooter, power) {
   world.ball.noPickup = shooter;
   world.ball.noPickupT = 0.5;
   world.events.push({ type: 'kick' });
+  world.stats.shots[shooter.team] += 1;
+  logRecent(world, 'shot', shooter.team);
 }
 
 function tryTackle(world, tackler) {
@@ -186,6 +263,8 @@ function tryTackle(world, tackler) {
   world.ball.vx = (world.rng() - 0.5) * 60;
   world.ball.vy = (world.rng() - 0.5) * 60;
   world.events.push({ type: 'tackle' });
+  world.stats.tackles[tackler.team] += 1;
+  logRecent(world, 'tackle', tackler.team);
   return true;
 }
 
@@ -211,6 +290,15 @@ function stepPlay(world, input, dt) {
   world.clock += dt;
   const ball = world.ball;
   const ctrl = world.controlled;
+
+  // HUD timers + possession: the team owning the ball banks the seconds.
+  if (ball.owner) world.stats.possession[ball.owner.team] += dt;
+  if (world.moveBanner) { world.moveBanner.t -= dt; if (world.moveBanner.t <= 0) world.moveBanner = null; }
+  if (world.passLine) { world.passLine.t -= dt; if (world.passLine.t <= 0) world.passLine = null; }
+  if (world.stats.pendingPass) {
+    world.stats.pendingPass.t -= dt;
+    if (world.stats.pendingPass.t <= 0) world.stats.pendingPass = null;
+  }
 
   // Controlled player movement.
   if (ctrl) {
@@ -262,12 +350,18 @@ function stepPlay(world, input, dt) {
     const mates = world.players.home.filter((p) => p !== ball.owner);
     const target = nearestTo(mates, input.click.x, input.click.y);
     if (target) {
-      passBall(ball, ball.owner.x, ball.owner.y, target.x, target.y, staminaFactor(ball.owner));
-      ball.lastTouch = ball.owner;
-      ball.noPickup = ball.owner;
+      // Save the passer first: passBall clears ball.owner, so reading it after
+      // would lose the last touch (and the goal scorer) for click passes.
+      const passer = ball.owner;
+      passBall(ball, passer.x, passer.y, target.x, target.y, staminaFactor(passer));
+      ball.lastTouch = passer;
+      ball.noPickup = passer;
       ball.noPickupT = 0.3;
       world.passTarget = target;
       world.events.push({ type: 'kick' });
+      world.stats.passAtt.home += 1;
+      world.stats.pendingPass = { team: 'home', target, t: 2.5 };
+      world.passLine = { x0: passer.x, y0: passer.y, x1: target.x, y1: target.y, t: 1.4 };
     }
   }
 
@@ -296,6 +390,11 @@ function stepPlay(world, input, dt) {
       if (ballSpeed(ball) >= PICKUP_SPEED && p.role !== 'GK') continue;
       if (Math.hypot(p.x - ball.x, p.y - ball.y) > CONTROL_RADIUS) continue;
       giveBall(world, p);
+      // Resolve the pending pass: a teammate receiving it completes it.
+      if (world.stats.pendingPass) {
+        if (p.team === world.stats.pendingPass.team) world.stats.passCmp[p.team] += 1;
+        world.stats.pendingPass = null;
+      }
       if (p.role === 'GK') world.events.push({ type: 'save' });
       break;
     }
@@ -350,6 +449,18 @@ export function resetMatch(world) {
   world.half = 1;
   world.crowdHeat = 0;
   world.confetti = [];
+  // Match stats reset with the match (not at kickoffs or half-time).
+  world.stats = {
+    passAtt: { home: 0, away: 0 },
+    passCmp: { home: 0, away: 0 },
+    possession: { home: 0, away: 0 },
+    tackles: { home: 0, away: 0 },
+    shots: { home: 0, away: 0 },
+    pendingPass: null,
+    recent: [],
+  };
+  world.moveBanner = null;
+  world.passLine = null;
   resetKickoff(world, 'home');
 }
 
