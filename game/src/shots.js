@@ -100,6 +100,17 @@ export function stageShot(name, world) {
         if (world.phase === PHASE.GOAL) break;
       }
     }
+    // The beaten keeper, caught mid-dive at the goal line.
+    if (world.phase === PHASE.GOAL) {
+      const conceding = world.lastGoalTeam === 'home' ? 'away' : 'home';
+      const gk = world.players[conceding][0];
+      const goalX = conceding === 'away' ? PITCH.x + PITCH.w : PITCH.x;
+      const diveDir = world.ball.y >= 320 ? 1 : -1;
+      gk.x = goalX + (conceding === 'away' ? -34 : 34);
+      gk.y = Math.max(GOAL.mouthTop + 16, Math.min(GOAL.mouthBottom - 16, world.ball.y - 20 * diveDir));
+      gk.dive = diveDir;
+      gk.stride = 0; gk.vx = 0; gk.vy = 0;
+    }
     // Freeze part-way through the banner so the GOAL! text and confetti show.
     world.phaseT = 0.9;
     return { screen: SCREEN_PLAY };
@@ -114,7 +125,8 @@ export function stageShot(name, world) {
     }
     return { screen: SCREEN_OVER };
   }
-  // cover: live play, second half, 2–1, controlled player shaping to shoot.
+  // cover: mid-pitch action, second half, 2–1 — a pass in flight, a defender
+  // closing in, the keeper set, the receiver shaping to shoot.
   resetMatch(world);
   driveAuto(world, 26);
   world.score = { home: 2, away: 1 };
@@ -122,40 +134,50 @@ export function stageShot(name, world) {
   world.clock = 66;
   world.phase = PHASE.PLAY;
   world.phaseT = 0;
-  const shooter = world.players.home[5];
-  world.controlled = shooter;
-  shooter.x = 780; shooter.y = 300;
-  shooter.faceX = 1; shooter.faceY = 0;
-  giveBall(world, shooter);
-  world.ball.x = shooter.x + 16;
-  world.ball.y = shooter.y;
+  for (const key of ['home', 'away']) for (const p of world.players[key]) p.hasBall = false;
+  const receiver = world.players.home[5];
+  world.controlled = receiver;
+  // Pass in flight: R. Gunawan threads it to K. Anggara. The ball is loose
+  // between them with a long trail back to the passer's foot.
+  const passer = world.players.home[3];
+  passer.x = 470; passer.y = 310; passer.faceX = 1; passer.faceY = 0;
+  passer.vx = 120; passer.vy = 10; passer.stride = 1.1;
+  receiver.x = 640; receiver.y = 285; receiver.faceX = 1; receiver.faceY = 0;
+  receiver.vx = 130; receiver.vy = -15; receiver.stride = 2.4;
+  world.ball.owner = null;
+  world.ball.x = 548; world.ball.y = 297; world.ball.z = 0;
+  world.ball.vx = 0; world.ball.vy = 0; world.ball.vz = 0;
+  world.ball.lastTouch = passer;
   world.shotCharge = 0.55;
-  // Spread the whole pitch for the cover: a visible defensive block (keeper
-  // shifted to the ball side, two defenders closing) and midfielders in
-  // shape, so the left half does not read empty.
-  const spread = [
-    // [team, index, x, y, faceX]
-    ['home', 0, 64, 320, 1], // GK on his line
-    ['home', 1, 280, 170, 1], // DF
-    ['home', 2, 280, 470, 1], // DF
-    ['home', 3, 500, 210, 1], // MF
-    ['home', 4, 500, 440, 1], // MF
-    ['away', 0, 936, 308, -1], // GK repositioned toward the ball side
-    ['away', 1, 858, 235, -1], // DF closing on the shooter
-    ['away', 2, 858, 372, -1], // DF closing on the shooter
-    ['away', 3, 660, 170, -1], // MF
-    ['away', 4, 640, 450, -1], // MF
-    ['away', 5, 390, 300, -1], // FW tracking back, fills the left half
+  // Long motion trail along the pass, so the ball reads at speed.
+  world.ball.trail = [
+    { x: 474, y: 309 }, { x: 484, y: 308 }, { x: 494, y: 307 },
+    { x: 504, y: 305 }, { x: 514, y: 303 }, { x: 522, y: 301 },
+    { x: 530, y: 300 }, { x: 538, y: 299 }, { x: 544, y: 298 },
   ];
-  for (const [team, i, x, y, fx] of spread) {
+  // Mid-pitch spread: keeper set in goal, a defender closing on the ball,
+  // midfielders in shape, the left half filled.
+  const spread = [
+    // [team, index, x, y, faceX, stride]
+    ['home', 0, 64, 320, 1, 0], // GK on his line
+    ['home', 1, 300, 180, 1, 0.8], // DF
+    ['home', 2, 300, 460, 1, 2.0], // DF
+    ['home', 4, 500, 210, 1, 1.6], // MF
+    ['away', 0, 936, 320, -1, 0], // GK set on his line
+    ['away', 1, 585, 330, -1, 2.2], // DF closing on the ball
+    ['away', 2, 700, 380, -1, 0.6], // DF
+    ['away', 3, 620, 160, -1, 1.3], // MF
+    ['away', 4, 560, 460, -1, 2.7], // MF
+    ['away', 5, 380, 300, -1, 1.9], // FW tracking back, fills the left half
+  ];
+  for (const [team, i, x, y, fx, st] of spread) {
     const p = world.players[team][i];
     p.x = x; p.y = y; p.faceX = fx; p.faceY = 0;
+    p.stride = st;
+    // Mid-stride legs only for players actually running toward the action.
+    p.vx = st > 0 ? fx * 90 : 0;
+    p.vy = st > 0 ? (fx > 0 ? 12 : -12) : 0;
   }
-  // Short motion trail behind the ball, as if from the dribble into the shot.
-  world.ball.trail = [
-    { x: 752, y: 307 }, { x: 762, y: 305 }, { x: 772, y: 303 },
-    { x: 782, y: 301 }, { x: 790, y: 300 },
-  ];
-  world.caption = 'K. Anggara shapes to shoot...';
+  world.caption = 'Gunawan threads it to Anggara...';
   return { screen: SCREEN_PLAY };
 }
